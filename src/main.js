@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 import { V, sstep, bump, monotone, fontsReady } from './lib/utils.js';
-import { P_CUT, G, Q_DISKS, DISK_N, warp as timelineAt, diskScroll, diskRaw, galleryAmt, boxAmt } from './lib/timeline.js';
+import { P_CUT, G, Q_DISKS, DISK_N, warp as timelineAt, diskScroll, diskRaw, diskG, galleryAmt, boxAmt } from './lib/timeline.js';
 import { sound, sfx } from './ui/sound.js';
 import { createShell, REDUCE } from './ui/shell.js';
 import { startCountdown } from './ui/countdown.js';
@@ -72,7 +72,7 @@ function run(renderer) {
 
   let depthAt = () => WORLD_Z0, boxDist = 6;
   const boxTarget = world.diskPos.clone().add(V(0, BOX_FIT.midY, 0));
-  const boxAim = (g) => sstep(G.travel2[0] + .01, G.travel2[1], g) * (1 - sstep(G.disks[1] - .04, G.disks[1] + .015, g));
+  const boxAim = (g) => sstep(G.travel2[0] + .01, G.travel2[1], g) * (1 - sstep(diskG(DISK_N + .03), G.disks[1] + .015, g));
   function buildDepth() {
     const zBox = world.diskPos.z + boxDist;
     depthAt = monotone([[0, WORLD_Z0], [.10, 3.5], [.40, -58], [.47, -63], [.55, -66], [.5525, -66.6], [.5755, zBox + 12],
@@ -181,8 +181,12 @@ function run(renderer) {
       if (world.diskBox.isOut(u.trackIndex)) {
         world.diskBox.grab(e.clientX);
         cursor.grab(true);
-      } else if (world.diskBox.pick(u.trackIndex)) {
-        shell.lenis ? shell.lenis.scrollTo(shell.progressToY(diskRaw(u.trackIndex)), { duration: 1.1 }) : shell.scrollToY(shell.progressToY(diskRaw(u.trackIndex)));
+      } else {
+        // Jump to that disk's slot on the scroll track; the scroll position then plays it out.
+        const y = shell.progressToY(diskRaw(u.trackIndex));
+        const hops = Math.abs(world.diskBox.current() - (u.trackIndex + .5));
+        if (shell.lenis) shell.lenis.scrollTo(y, { duration: Math.min(2.4, .7 + .3 * hops) });
+        else shell.scrollToY(y);
       }
       return;
     }
@@ -226,7 +230,7 @@ function run(renderer) {
   const clock = new THREE.Clock();
   const tmp = new THREE.Vector3();
   const look = new THREE.Vector3();
-  let time = 0, frameN = 0, prevZ = null, prevG = null, warp = 0, first = true, lastQ = 0, wasOn = 0;
+  let time = 0, frameN = 0, prevZ = null, warp = 0, first = true, lastQ = 0, wasOn = 0;
   let rafId = 0, slowFrames = 0;
   const scheduleFrame = () => {
     if (!rafId && !document.hidden) rafId = requestAnimationFrame(frame);
@@ -264,7 +268,6 @@ function run(renderer) {
     if (!first && rect.bottom <= -50) {
       world.diskBox.reset();
       prevZ = null;
-      prevG = null;
       warp = 0;
       return;
     }
@@ -356,7 +359,6 @@ function run(renderer) {
       post.retro.uSmear.value = 0;
       post.retro.uAb.value = .006 + sstep(.7, 1, r) * .01;
       prevZ = null;
-      prevG = null;
       warp = 0;
     } else {
       tv.setActive(false);
@@ -364,11 +366,8 @@ function run(renderer) {
       z = depthAt(q);
       const dz = prevZ === null ? 0 : Math.abs(z - prevZ);
       const isJump = prevZ === null || dz > 14;
-      const gJump = prevG !== null && (dz > 14 || Math.abs(g - prevG) > .08);
-      const gSpeed = prevG === null ? 0 : Math.abs(g - prevG) / Math.max(dt, 1e-3);
       speed = isJump ? 0 : dz / Math.max(dt, 1e-3);
       prevZ = z;
-      prevG = g;
       const galA = galleryAmt(g);
       const boxIn = boxAmt(g, q);
       const warpTarget = (isJump || galA > 0.05 || boxIn > 0.1) ? 0 : Math.min(0.45, speed / 95);
@@ -412,9 +411,7 @@ function run(renderer) {
 
       world.updateDisk({ time, dt, q, mouse, motion });
 
-      const ds = diskScroll(g);
-      const wantDisk = ds < -.02 || ds >= DISK_N - .05 ? -1 : Math.min(DISK_N - 1, Math.max(0, Math.floor(ds)));
-      world.diskBox.update({ dt, time, want: wantDisk, boxIn, scrollSpeed: gSpeed, isJump: gJump, mouse, motion, camera: cam, base: world.diskPos });
+      world.diskBox.update({ dt, time, ds: diskScroll(g), boxIn, mouse, motion, camera: cam, base: world.diskPos });
 
       post.retro.uSmear.value = sstep(.765, .955, q);
     }

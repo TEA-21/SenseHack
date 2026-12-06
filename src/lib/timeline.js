@@ -10,7 +10,7 @@ const PART = {
   travel1: 1.15,
   gallery: 1.1,
   travel2: 1.3,
-  disks: 5.4,
+  disks: 7.5,
   pause: 1
 };
 const POST_SIG = 1.1;
@@ -70,19 +70,26 @@ export const postRaw = (q) => {
 };
 
 export const DISK_N = 7;
-const DISK_LEAD = .15, DISK_EXTRA = .45;
+// Scroll units: disk i owns the window [i, i + 1). LEAD is a short rest before disk 0 starts,
+// EXTRA a short rest after the last disk is back in the box.
+export const DISK_LEAD = .3, DISK_EXTRA = .6;
+const DISK_SPAN = DISK_N + DISK_EXTRA;
 
+// Scroll position expressed in disk units: 0 = disk 1 starts leaving the box, 1 = disk 2 starts, ...
 export function diskScroll(g) {
   const p = Math.min(1, Math.max(0, (g - G.disks[0]) / (G.disks[1] - G.disks[0])));
-  return p * (DISK_N + DISK_EXTRA) - DISK_LEAD;
+  return p * DISK_SPAN - DISK_LEAD;
 }
 
-export const diskAmt = (i, s) => sstep(i - .1, i + .35, s) * (1 - sstep(i + .65, i + 1.05, s));
+// Inverse of diskScroll: the g at which the scroll position reaches `ds`.
+export const diskG = (ds) => G.disks[0] + (ds + DISK_LEAD) / DISK_SPAN * (G.disks[1] - G.disks[0]);
 
-export const diskRaw = (i) => {
-  const p = (i + .5 + DISK_LEAD) / (DISK_N + DISK_EXTRA);
-  return galleryRaw(G.disks[0] + p * (G.disks[1] - G.disks[0]));
-};
+// Raw scroll progress that parks disk i in the middle of its "shown" window.
+export const diskRaw = (i) => galleryRaw(diskG(i + .5));
+
+// 0 -> 1 once the last disk is home: the box, its camera aim and its overlay leave after this.
+const DISK_OUT_AT = DISK_N + .03;
+export const diskOut = (g) => sstep(DISK_OUT_AT, DISK_SPAN - DISK_LEAD, diskScroll(g));
 
 const GD = G.gallery[1] - G.gallery[0];
 export const GAL_IN0 = G.gallery[0] + GD * .04;
@@ -92,4 +99,4 @@ export const GAL_OUT1 = G.gallery[1] - GD * .04;
 export const galleryAmt = (g) => bump(GAL_IN0, GAL_IN1, GAL_OUT0, GAL_OUT1, g);
 export const boxAmt = (g, q) => sstep(G.travel2[0] + .02, G.travel2[1] - .005, g)
   * (1 - sstep(.655, .675, q))
-  * (1 - sstep(G.disks[1] - .04, G.disks[1], g));
+  * (1 - diskOut(g));
