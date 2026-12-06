@@ -59,9 +59,9 @@ export function createShell() {
       lenis = null;
     }
   }
-  const scrollToY = (y) => {
+  const scrollToY = (y, duration = 0.9, easing) => {
     window.dispatchEvent(new Event('nav:manual'));
-    if (lenis) lenis.scrollTo(y, { duration: 0.9 });
+    if (lenis) lenis.scrollTo(y, easing ? { duration, easing } : { duration });
     else window.scrollTo({ top: y, behavior: REDUCE ? 'auto' : 'smooth' });
   };
 

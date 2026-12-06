@@ -17,8 +17,10 @@ const Y_RISE = 1.55;
 //   E_END .. R_START  shown: held in front of the camera, label types itself out
 //   R_START .. 1      return: flies back over its slot and drops in
 // The pose is a pure function of scroll, so scrolling up replays everything in reverse.
-const E_END = .28;
+const E_END = .36;
 const R_START = .72;
+const VEL_RATE = 6, FAST_ON = .12, FAST_OFF = .075, FAST_HOLD_T = .10;
+const PULL_T = .65, TUCK_T = .30;
 const TAU = Math.PI * 2;
 const LABEL_W = 1024, LABEL_H = 838;
 export const BOX_YAW = .5;
@@ -27,7 +29,7 @@ export const BOX_FIT = { w: 3.4, h: 3.4, midY: .15 };
 const slotX = (i) => (i - (N - 1) / 2) * PITCH;
 const pad = (n) => String(n).padStart(2, '0');
 const easeInOut = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-const outBack = (t) => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+const outBack = (t) => { const c = .9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
 const isDark = (hex) => { const c = new THREE.Color(hex); return c.r * .3 + c.g * .59 + c.b * .11 < .45; };
 
 function wrap(ctx, text, maxW) {
@@ -207,7 +209,8 @@ function makeTrackDisk(t, i) {
 
   g.userData = {
     trackIndex: i, label: `Track ${pad(i + 1)} · ${t.name} · click`, shutter, tex, backTex,
-    phase: 'in', peek: 0, spin: 0, spinVel: 0, drawn: 1
+    phase: 'in', peek: 0, spin: 0, spinVel: 0, drawn: 1,
+    effT: 0, fromT: 0, tuckDir: 0, tuckP: 0, pullP: 1, suppressed: false
   };
   return g;
 }
@@ -278,6 +281,7 @@ export function createDiskBox(scene) {
   const held = { pos: new THREE.Vector3(), quat: new THREE.Quaternion() };
 
   let ds = 0, primed = false, shown = -1, hoverIdx = -1;
+  let gEma = 0, fastScroll = false, slowT = 0, joltVal = 0;
   let dragging = false, dragX = 0, dragMoved = 0, dragVel = 0, dragT = 0;
 
   // Where a disk sits when it is in front of the camera (root-local).
@@ -310,10 +314,7 @@ export function createDiskBox(scene) {
     held.quat.copy(pose.quat).multiply(extraQ);
   }
 
-  const landing = (t) => {
-    const r = (t - R_START) / (1 - R_START);
-    return sstep(.78, 1, r) * (1 - sstep(1, 1.45, r));
-  };
+
 
   function setPhase(d, i, phase) {
     const u = d.userData;
@@ -334,55 +335,170 @@ export function createDiskBox(scene) {
     shown = -1;
     hoverIdx = -1;
     dragging = false;
+    gEma = 0;
+    fastScroll = false;
+    slowT = 0;
+    joltVal = 0;
     disks.forEach((d, i) => {
       const u = d.userData;
       u.phase = 'in';
       u.peek = 0;
       u.spin = 0;
       u.spinVel = 0;
+      u.effT = 0;
+      u.fromT = 0;
+      u.tuckDir = 0;
+      u.tuckP = 0;
+      u.pullP = 1;
+      u.suppressed = false;
       u.label = `Track ${pad(i + 1)} · ${TRACKS[i].name} · click`;
       leds[i].material.opacity = .15;
     });
   }
 
-  function update({ dt, time, ds: target, boxIn, mouse, motion, camera, base }) {
+  function update({ dt, time, ds: target, boxIn, scrollSpeed = 0, isJump = false, mouse, motion, camera, base }) {
     root.visible = boxIn > .002;
     if (!root.visible) {
       reset();
       return;
     }
+    const firstFrame = !primed;
     if (!primed) {
       ds = target;
       primed = true;
     } else if (!motion || Math.abs(target - ds) < .0004) {
       ds = target;
     } else {
-      ds += (target - ds) * (1 - Math.exp(-dt * 10));
+      const rate = fastScroll ? 14 : 5;
+      ds += (target - ds) * (1 - Math.exp(-dt * rate));
+    }
+
+    if (!motion || firstFrame) {
+      gEma = 0;
+      slowT = 0;
+      fastScroll = false;
+    } else {
+      gEma += (scrollSpeed - gEma) * (1 - Math.exp(-dt * VEL_RATE));
+      if (isJump || gEma > FAST_ON) {
+        fastScroll = true;
+        slowT = 0;
+      } else if (fastScroll) {
+        if (gEma <= FAST_OFF) {
+          slowT += dt;
+          if (slowT >= FAST_HOLD_T) fastScroll = false;
+        } else {
+          slowT = 0;
+        }
+      }
     }
 
     const arrive = boxIn * boxIn * (3 - 2 * boxIn);
-    let jolt = 0;
-    for (let i = 0; i < N; i++) jolt = Math.max(jolt, landing(ds - i));
-
-    root.position.set(base.x, base.y - (1 - arrive) * 1.6, base.z);
-    root.scale.setScalar(.2 + .8 * arrive);
-    root.rotation.set(0, BOX_YAW + (mouse.x * .1 + Math.sin(time * .3) * .03) * motion, 0);
-    box.position.y = -.05 * jolt;
-    box.scale.set(1 + .03 * jolt, 1 - .05 * jolt, 1 + .03 * jolt);
-
-    presentPose(camera, pose);
+    let targetJolt = 0;
     shown = -1;
 
     disks.forEach((d, i) => {
       const u = d.userData;
       const t = ds - i;
-      const sx = slotX(i);
-      const phase = t <= 0 || t >= 1 ? 'in' : t < E_END ? 'eject' : t < R_START ? 'hold' : 'return';
+      if (!motion || firstFrame) {
+        u.effT = t > 0 && t < 1 ? t : (t >= 1 ? 1 : 0);
+        u.fromT = u.effT;
+        u.tuckDir = 0;
+        u.tuckP = 0;
+        u.pullP = 1;
+        u.suppressed = false;
+      } else if (t <= 0 || t >= 1) {
+        if (u.tuckDir !== 0 || (0 < u.effT && u.effT < 1 && (fastScroll || u.pullP < 1))) {
+          if (u.tuckDir === 0) {
+            u.tuckDir = u.effT >= R_START ? 1 : -1;
+            u.fromT = u.effT;
+            u.tuckP = 0;
+            u.pullP = 1;
+          }
+          u.tuckP = Math.min(1, u.tuckP + dt / TUCK_T);
+          u.effT = u.fromT + ((u.tuckDir === 1 ? 1 : 0) - u.fromT) * easeInOut(u.tuckP);
+          if (u.tuckP >= 1) {
+            u.effT = t >= 1 ? 1 : 0;
+            u.tuckDir = 0;
+            u.tuckP = 0;
+            u.suppressed = fastScroll;
+          }
+        } else {
+          u.effT = t >= 1 ? 1 : 0;
+          u.tuckDir = 0;
+          u.tuckP = 0;
+          u.pullP = 1;
+          u.suppressed = fastScroll;
+        }
+      } else {
+        if (fastScroll) {
+          u.suppressed = true;
+          if (u.effT <= 0 || u.effT >= 1) {
+            u.effT = 0;
+            u.tuckDir = 0;
+            u.tuckP = 0;
+            u.pullP = 1;
+          } else {
+            if (u.tuckDir === 0) {
+              u.tuckDir = u.effT >= R_START ? 1 : -1;
+              u.fromT = u.effT;
+              u.tuckP = 0;
+              u.pullP = 1;
+            }
+            u.tuckP = Math.min(1, u.tuckP + dt / TUCK_T);
+            u.effT = u.fromT + ((u.tuckDir === 1 ? 1 : 0) - u.fromT) * easeInOut(u.tuckP);
+            if (u.tuckP >= 1) {
+              u.effT = 0;
+              u.tuckDir = 0;
+              u.tuckP = 0;
+            }
+          }
+        } else {
+          if (u.tuckDir !== 0 || u.suppressed || (u.effT <= 0 && t > .15) || (u.effT >= 1 && t < .85)) {
+            u.fromT = u.suppressed && (u.effT <= 0 || u.effT >= 1) ? 0 : u.effT;
+            u.tuckDir = 0;
+            u.tuckP = 0;
+            u.suppressed = false;
+            u.pullP = 0;
+          }
+          if (u.pullP < 1) {
+            u.pullP = Math.min(1, u.pullP + dt / PULL_T);
+            u.effT = u.fromT + (t - u.fromT) * easeInOut(u.pullP);
+          } else {
+            u.effT = t;
+          }
+        }
+      }
+
+      const et = u.effT;
+      const phase = et <= 0 || et >= 1 ? 'in' : et < E_END ? 'eject' : et < R_START ? 'hold' : 'return';
       setPhase(d, i, phase);
       if (phase === 'hold') shown = i;
 
-      const lit = sstep(-.02, .05, t) * (1 - sstep(.97, 1.03, t));
+      const lit = et <= 0 || et >= 1 ? 0 : sstep(0, .05, et) * (1 - sstep(.95, 1, et));
       leds[i].material.opacity = .15 + .85 * lit;
+
+      if (u.tuckDir === 0 && et >= R_START && et < 1) {
+        targetJolt = Math.max(targetJolt, sstep(.78, 1, (et - R_START) / (1 - R_START)));
+      }
+    });
+
+    if (!motion) joltVal = 0;
+    else if (targetJolt >= joltVal) joltVal = targetJolt;
+    else joltVal = Math.max(targetJolt, joltVal * Math.exp(-dt * 10));
+
+    root.position.set(base.x, base.y - (1 - arrive) * 1.6, base.z);
+    root.scale.setScalar(.2 + .8 * arrive);
+    root.rotation.set(0, BOX_YAW + (mouse.x * .1 + Math.sin(time * .3) * .03) * motion, 0);
+    box.position.y = -.05 * joltVal;
+    box.scale.set(1 + .03 * joltVal, 1 - .05 * joltVal, 1 + .03 * joltVal);
+
+    presentPose(camera, pose);
+
+    disks.forEach((d, i) => {
+      const u = d.userData;
+      const et = u.effT;
+      const sx = slotX(i);
+      const phase = u.phase;
 
       // The spin the user adds by dragging always settles back to a whole turn.
       if (phase === 'in') {
@@ -400,7 +516,7 @@ export function createDiskBox(scene) {
       u.peek += ((i === hoverIdx && phase === 'in' ? 1 : 0) - u.peek) * (1 - Math.exp(-dt * 12));
 
       if (phase === 'in') {
-        d.position.set(sx, Y_REST + u.peek * .32 - .03 * jolt, 0);
+        d.position.set(sx, Y_REST + u.peek * .32 - .03 * joltVal, 0);
         d.quaternion.copy(slotQ);
         d.scale.setScalar(K);
         u.shutter.position.x = .15;
@@ -408,10 +524,10 @@ export function createDiskBox(scene) {
       }
 
       if (phase === 'eject') {
-        const e = t / E_END;
-        const rise = easeInOut(sstep(0, .32, e));
-        const fly = easeInOut(sstep(.28, 1, e));
-        const turn = easeInOut(sstep(.3, .95, e));
+        const e = et / E_END;
+        const rise = easeInOut(sstep(0, .48, e));
+        const fly = easeInOut(sstep(.36, 1, e));
+        const turn = easeInOut(sstep(.38, .96, e));
         heldPose(fly, u.spin, time, mouse, motion);
         tmpV.set(sx, Y_REST + (Y_RISE - Y_REST) * rise + Math.sin(e * 40) * .03 * (1 - rise), 0);
         d.position.copy(tmpV).lerp(held.pos, fly);
@@ -427,7 +543,7 @@ export function createDiskBox(scene) {
         d.scale.setScalar(pose.scale);
         u.shutter.position.x = .15 - .62;
       } else {
-        const r = (t - R_START) / (1 - R_START);
+        const r = (et - R_START) / (1 - R_START);
         const back = easeInOut(sstep(0, .66, r));
         const drop = easeInOut(sstep(.56, 1, r));
         const turn = easeInOut(sstep(0, .8, r));

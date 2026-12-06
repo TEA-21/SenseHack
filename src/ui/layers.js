@@ -166,7 +166,11 @@ export function createLayers(shell) {
   picker.className = 'trk2d';
   picker.setAttribute('role', 'group');
   picker.setAttribute('aria-label', 'Pick a track');
-  const goTrack = (i) => shell.scrollToY(shell.progressToY(diskRaw(Math.max(0, Math.min(TRACKS.length - 1, i)))));
+  const goTrack = (i) => shell.scrollToY(
+    shell.progressToY(diskRaw(Math.max(0, Math.min(TRACKS.length - 1, i)))),
+    1.25,
+    (t) => sstep(0, 1, t)
+  );
   const mkArrow = (dir) => {
     const b = document.createElement('button');
     b.type = 'button';

@@ -79,7 +79,7 @@ function run(renderer) {
       [.60, zBox + 6], [.63, zBox], [Q_DISKS, zBox - .5], [.70, -97], [.745, -106], [.80, -128], [1, -156]]);
   }
 
-  let W = 0, H = 0, portrait = false, baseFov = 50, dprCap = 0;
+  let W = 0, H = 0, portrait = false, baseFov = 50, dprCap = 0, prevG = null;
   function applySize() {
     const dpr = Math.min(devicePixelRatio || 1, dprCap || (W < 760 ? 1.25 : 1.5));
     renderer.setPixelRatio(dpr);
@@ -103,6 +103,7 @@ function run(renderer) {
     const byW = BOX_FIT.w / (2 * tf * (W / H) * (portrait ? .9 : .5));
     boxDist = Math.min(14, Math.max(byH, byW));
     buildDepth();
+    prevG = null;
   }
   addEventListener('resize', resize);
   resize();
@@ -185,7 +186,7 @@ function run(renderer) {
         // Jump to that disk's slot on the scroll track; the scroll position then plays it out.
         const y = shell.progressToY(diskRaw(u.trackIndex));
         const hops = Math.abs(world.diskBox.current() - (u.trackIndex + .5));
-        if (shell.lenis) shell.lenis.scrollTo(y, { duration: Math.min(2.4, .7 + .3 * hops) });
+        if (shell.lenis) shell.lenis.scrollTo(y, { duration: Math.min(2.6, 1.0 + .35 * hops), easing: (t) => sstep(0, 1, t) });
         else shell.scrollToY(y);
       }
       return;
@@ -236,7 +237,7 @@ function run(renderer) {
     if (!rafId && !document.hidden) rafId = requestAnimationFrame(frame);
   };
   addEventListener('visibilitychange', () => {
-    if (!document.hidden) { clock.getDelta(); scheduleFrame(); }
+    if (!document.hidden) { prevG = null; clock.getDelta(); scheduleFrame(); }
   });
   addEventListener('scroll', () => {
     if (!rafId && shell.track.getBoundingClientRect().bottom > -50) {
@@ -268,6 +269,7 @@ function run(renderer) {
     if (!first && rect.bottom <= -50) {
       world.diskBox.reset();
       prevZ = null;
+      prevG = null;
       warp = 0;
       return;
     }
@@ -299,8 +301,9 @@ function run(renderer) {
       const gd = gs[1] - gs[0];
       const slowNum = inWorldNow(mode) * bump(.44, .47, .56, .60, q);
       const slowGal = inWorldNow(mode) * bump(gs[0], gs[0] + gd * .18, gs[1] - gd * .18, gs[1], g);
+      const slowDisks = inWorldNow(mode) * bump(G.travel2[1] - .03, G.travel2[1] + .02, G.disks[1] - .02, G.disks[1] + .02, g);
       const calm = (mode === 'world' && q > .69) || document.documentElement.classList.contains('intro-finished') ? 1 : 0;
-      const target = Math.max(.18, 1 - .72 * slowNum - .28 * slowGal - .5 * calm);
+      const target = Math.max(.18, 1 - .72 * slowNum - .28 * slowGal - .50 * slowDisks - .5 * calm);
       const o = shell.lenis.options;
       o.wheelMultiplier += (target - o.wheelMultiplier) * Math.min(1, dt * 5);
     }
@@ -359,6 +362,7 @@ function run(renderer) {
       post.retro.uSmear.value = 0;
       post.retro.uAb.value = .006 + sstep(.7, 1, r) * .01;
       prevZ = null;
+      prevG = null;
       warp = 0;
     } else {
       tv.setActive(false);
@@ -366,8 +370,11 @@ function run(renderer) {
       z = depthAt(q);
       const dz = prevZ === null ? 0 : Math.abs(z - prevZ);
       const isJump = prevZ === null || dz > 14;
+      const gJump = prevG !== null && (dz > 14 || Math.abs(g - prevG) > .08);
+      const gSpeed = prevG === null ? 0 : Math.abs(g - prevG) / Math.max(dt, 1e-3);
       speed = isJump ? 0 : dz / Math.max(dt, 1e-3);
       prevZ = z;
+      prevG = g;
       const galA = galleryAmt(g);
       const boxIn = boxAmt(g, q);
       const warpTarget = (isJump || galA > 0.05 || boxIn > 0.1) ? 0 : Math.min(0.45, speed / 95);
@@ -411,7 +418,7 @@ function run(renderer) {
 
       world.updateDisk({ time, dt, q, mouse, motion });
 
-      world.diskBox.update({ dt, time, ds: diskScroll(g), boxIn, mouse, motion, camera: cam, base: world.diskPos });
+      world.diskBox.update({ dt, time, ds: diskScroll(g), boxIn, scrollSpeed: gSpeed, isJump: gJump, mouse, motion, camera: cam, base: world.diskPos });
 
       post.retro.uSmear.value = sstep(.765, .955, q);
     }

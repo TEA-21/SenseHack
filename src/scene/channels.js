@@ -64,16 +64,12 @@ export function loadVideo() {
 
 const ready = (img) => img && img.complete && img.naturalWidth > 0;
 
-function cover(ctx, img, fx = .5, fy = .5) {
-  const s = Math.max(W / img.naturalWidth, H / img.naturalHeight);
-  const w = img.naturalWidth * s, h = img.naturalHeight * s;
-  ctx.drawImage(img, -(w - W) * fx, -(h - H) * fy, w, h);
-}
-
-function contain(ctx, src, sw, sh) {
-  const s = Math.min(W / sw, H / sh);
+function cover(ctx, src, fx = .5, fy = .5) {
+  const sw = src.videoWidth || src.naturalWidth, sh = src.videoHeight || src.naturalHeight;
+  if (!sw || !sh) return;
+  const s = Math.max(W / sw, H / sh);
   const w = sw * s, h = sh * s;
-  ctx.drawImage(src, (W - w) / 2, (H - h) / 2, w, h);
+  ctx.drawImage(src, -(w - W) * fx, -(h - H) * fy, w, h);
 }
 
 function glow(ctx, t, x, y, font, col, blur = 18, align = 'center') {
@@ -164,10 +160,8 @@ export function drawChannel(ctx, idx, S) {
     glow(ctx, 'JAN 9–10 · ANNA AUDITORIUM · VIT VELLORE', W / 2, 580, `500 26px ${MONO}`, '#ff7a33', 10);
   } else if (id === 'film') {
     const v = media.video;
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, W, H);
     if (v && v.readyState >= 2 && v.videoWidth) {
-      contain(ctx, v, v.videoWidth, v.videoHeight);
+      cover(ctx, v, .5, .5);
     } else {
       glow(ctx, 'TUNING…', W / 2, H / 2, `700 44px ${MONO}`, '#ff7a33', 12);
     }
