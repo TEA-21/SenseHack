@@ -234,6 +234,8 @@ export function createTV(envTex) {
     channelTex.needsUpdate = true;
   };
   redraw();
+  loadMedia(redraw);
+  loadVideo(redraw);
   setInterval(redraw, 500);
 
   const video = () => media.video;
@@ -245,7 +247,7 @@ export function createTV(envTex) {
   };
   const syncVideo = () => {
     if (CHANNELS[channel].id === 'film' && active) {
-      loadVideo();
+      loadVideo(redraw);
       const v = video();
       if (!v) return;
       applyVolume();
@@ -272,7 +274,7 @@ export function createTV(envTex) {
     get channelName() { return CHANNELS[channel].name; },
     get volume() { return vol; },
     setChannel(d) {
-      loadMedia();
+      loadMedia(redraw);
       channel = (channel + d + CHANNELS.length) % CHANNELS.length;
       state.burst = .4;
       osdCh = 2.2;
@@ -281,7 +283,7 @@ export function createTV(envTex) {
       redraw();
     },
     stepVolume(d = 1) {
-      loadMedia();
+      loadMedia(redraw);
       vol = (vol + d + VOLUME_STEPS) % VOLUME_STEPS;
       osdVol = 2.2;
       applyVolume();

@@ -37,18 +37,19 @@ const SLIDES = [
 
 export const media = { imgs: {}, video: null, started: false };
 
-export function loadMedia() {
+export function loadMedia(onLoad) {
   if (media.started) return;
   media.started = true;
   for (const [k, src] of Object.entries(IMAGES)) {
     const img = new Image();
     img.decoding = 'async';
+    if (onLoad) img.addEventListener('load', onLoad, { once: true });
     img.src = src;
     media.imgs[k] = img;
   }
 }
 
-export function loadVideo() {
+export function loadVideo(onLoad) {
   if (media.video) return media.video;
   const v = document.createElement('video');
   v.src = '/tv/aftermovie.mp4';
@@ -58,6 +59,11 @@ export function loadVideo() {
   v.setAttribute('playsinline', '');
   v.setAttribute('webkit-playsinline', '');
   v.crossOrigin = 'anonymous';
+  if (onLoad) {
+    v.addEventListener('loadeddata', onLoad, { once: true });
+    v.addEventListener('canplay', onLoad, { once: true });
+  }
+  v.load();
   media.video = v;
   return v;
 }

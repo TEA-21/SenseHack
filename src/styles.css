@@ -543,19 +543,13 @@ body{font-synthesis:none}
 .sched-tab[aria-selected="true"]{background:var(--orange);color:var(--ink);font-weight:700}
 .sched-tab:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 
-.sched-banner{border:1px solid rgba(255,162,74,.25);border-left:3px solid var(--amber);background:rgba(255,162,74,.05);border-radius:8px;padding:20px 24px;margin-bottom:28px;display:flex;gap:16px;align-items:flex-start}
-.sched-banner-icon{flex-shrink:0;color:var(--amber);display:flex;align-items:center;margin-top:2px}
-.sched-banner-icon svg{width:24px;height:24px}
-.sched-banner-title{font:700 14px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--amber);margin:0 0 6px}
-.sched-banner-text{font:14px/1.65 var(--f-body);color:#ded6cc;margin:0}
-
 .sched-list{display:flex;flex-direction:column;gap:12px;position:relative}
 .sched-item{display:grid;grid-template-columns:190px 1fr;gap:24px;padding:16px 20px;border:1px solid var(--line);border-radius:8px;background:rgba(243,234,223,.035);transition:border-color .2s ease,background-color .2s ease}
 .sched-item:hover{border-color:rgba(243,234,223,.35);background:rgba(243,234,223,.055)}
 .sched-item.is-milestone{border-left:3px solid var(--orange)}
 .sched-time{font:600 13px var(--f-mono);font-variant-numeric:tabular-nums;letter-spacing:.04em;color:var(--amber);white-space:nowrap;padding-top:2px}
 .sched-body h3{font:600 16px var(--f-mono);color:var(--paper);margin:0 0 8px;display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.sched-tag-elim{display:inline-block;color:var(--orange);background:rgba(255,90,31,.12);font:600 10px var(--f-mono);letter-spacing:.1em;text-transform:uppercase;padding:2px 8px;border-radius:3px;border:1px solid rgba(255,90,31,.35)}
+.sched-tag-elim{color:var(--orange);font:500 13px var(--f-mono);letter-spacing:.02em}
 .sched-desc{font:14px/1.65 var(--f-body);color:#d5cbbf;margin:0}
 
 /* FAQ */
